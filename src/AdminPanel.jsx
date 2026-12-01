@@ -32,11 +32,11 @@ function armarMensajeWhatsApp(reserva, estado) {
   const hora = reserva.hora || "";
 
   if (estado === "confirmada") {
-    return `Hola ${nombre}, tu reserva en Satori para ${personas} personas el ${fecha} a las ${hora} ha sido CONFIRMADA. ¡Te esperamos!`;
+    return `Hola ${nombre}, gracias por elegir Satori.\n\nTe confirmamos tu reserva para ${personas} personas el ${fecha} a las ${hora}. Contamos con tu asistencia a la hora acordada; si necesitas ajustar algún detalle, avísanos con anticipación.\n\n¡Te esperamos!`;
   }
 
   if (estado === "cancelada") {
-    return `Hola ${nombre}, te escribimos de Satori. Lamentamos informarte que tu reserva para ${personas} personas el ${fecha} a las ${hora} fue CANCELADA. Si deseas agendar otro horario, escríbenos por aquí.`;
+    return `Hola ${nombre}, te contactamos desde Satori.\n\nPor este medio te informamos que tu reserva para ${personas} personas el ${fecha} a las ${hora} queda cancelada.\n\nCuando desees programar una nueva visita, escríbenos por este canal y revisamos disponibilidad contigo.`;
   }
 
   return `Hola ${nombre}, te escribimos de Satori sobre tu reserva para ${personas} personas el ${fecha} a las ${hora}.`;
