@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Lock,
   RefreshCw,
+  MessageCircle,
 } from "lucide-react";
 
 const CLAVE_ADMIN = import.meta.env.VITE_ADMIN_PIN || "satori2026";
@@ -18,6 +19,34 @@ function getHoyISO() {
   const offset = hoy.getTimezoneOffset();
   const local = new Date(hoy.getTime() - offset * 60 * 1000);
   return local.toISOString().split("T")[0];
+}
+
+function limpiarTelefono(tel = "") {
+  return String(tel).replace(/\D/g, "");
+}
+
+function armarMensajeWhatsApp(reserva, estado) {
+  const nombre = reserva.cliente_nombre || "cliente";
+  const personas = reserva.personas || "";
+  const fecha = reserva.fecha || "";
+  const hora = reserva.hora || "";
+
+  if (estado === "confirmada") {
+    return `Hola ${nombre}, tu reserva en Satori para ${personas} personas el ${fecha} a las ${hora} ha sido CONFIRMADA. ¡Te esperamos!`;
+  }
+
+  if (estado === "cancelada") {
+    return `Hola ${nombre}, te escribimos de Satori. Lamentamos informarte que tu reserva para ${personas} personas el ${fecha} a las ${hora} fue CANCELADA. Si deseas agendar otro horario, escríbenos por aquí.`;
+  }
+
+  return `Hola ${nombre}, te escribimos de Satori sobre tu reserva para ${personas} personas el ${fecha} a las ${hora}.`;
+}
+
+function crearUrlWhatsApp(reserva, estado) {
+  const numero = limpiarTelefono(reserva.cliente_telefono);
+  if (!numero) return "";
+  const texto = armarMensajeWhatsApp(reserva, estado);
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 }
 
 export default function AdminPanel({ supabase, onVolverReservas }) {
@@ -33,6 +62,7 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
   const [cargando, setCargando] = useState(false);
   const [actualizandoId, setActualizandoId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
+  const [avisoWhatsApp, setAvisoWhatsApp] = useState(null);
 
   async function cargarReservas(fecha) {
     if (!fecha) return;
@@ -50,7 +80,7 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
 
     if (error) {
       setErrorMsg(
-        "No se pudieron leer las reservas. Revisa que la política RLS de SELECT en Supabase permita leer 'reservas'."
+        "No se pudieron leer las reservas. Revisa las políticas RLS de lectura en Supabase."
       );
       return;
     }
@@ -75,27 +105,42 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
     }
   }
 
-  async function cambiarEstado(id, nuevoEstado) {
-    setActualizandoId(id);
+  async function cambiarEstado(reserva, nuevoEstado, abrirWhatsapp = false) {
+    setActualizandoId(reserva.id);
     setErrorMsg("");
 
     const { error } = await supabase
       .from("reservas")
       .update({ estado: nuevoEstado })
-      .eq("id", id);
+      .eq("id", reserva.id);
 
     setActualizandoId(null);
 
     if (error) {
       setErrorMsg(
-        "No se pudo actualizar el estado. Revisa que la política RLS de UPDATE en Supabase esté habilitada."
+        "No se pudo actualizar el estado. Revisa las políticas RLS de actualización en Supabase."
       );
       return;
     }
 
     setReservas((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, estado: nuevoEstado } : item))
+      prev.map((item) =>
+        item.id === reserva.id ? { ...item, estado: nuevoEstado } : item
+      )
     );
+
+    if (nuevoEstado === "confirmada" || nuevoEstado === "cancelada") {
+      const url = crearUrlWhatsApp(reserva, nuevoEstado);
+      setAvisoWhatsApp({
+        cliente: reserva.cliente_nombre,
+        estado: nuevoEstado,
+        url,
+      });
+
+      if (abrirWhatsapp && url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    }
   }
 
   const reservasFiltradas = reservas.filter((r) => {
@@ -140,7 +185,8 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
           </div>
 
           <p className="text-xs text-[#6E655A]">
-            Ingresa la clave de administración para revisar las mesas, preórdenes y estados del día.
+            Ingresa la clave de administración para revisar las mesas, preórdenes
+            y enviar avisos por WhatsApp.
           </p>
 
           <form onSubmit={handleLogin} className="space-y-3">
@@ -169,7 +215,6 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
   return (
     <div className="min-h-screen bg-[#F5EFE6] text-[#181818] px-3 py-6">
       <div className="w-full max-w-4xl mx-auto space-y-4">
-        {/* Encabezado */}
         <header className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3">
             <img
@@ -178,9 +223,11 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
               className="w-12 h-12 rounded-full object-cover border border-[#B8863B]/40"
             />
             <div>
-              <h1 className="text-xl font-bold leading-tight">Panel de Reservas — Satori</h1>
+              <h1 className="text-xl font-bold leading-tight">
+                Panel de Reservas — Satori
+              </h1>
               <p className="text-xs text-[#6E655A]">
-                Gestión diaria de mesas, preórdenes y confirmaciones
+                Gestión diaria de mesas, preórdenes y mensajes al cliente
               </p>
             </div>
           </div>
@@ -191,7 +238,9 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
               onClick={() => cargarReservas(fechaFiltro)}
               className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#D8CCB8] hover:border-[#B8863B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${cargando ? "animate-spin" : ""}`}
+              />
               Actualizar
             </button>
             <button
@@ -205,11 +254,45 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
           </div>
         </header>
 
-        {/* Resumen rápido */}
+        {avisoWhatsApp && (
+          <div className="bg-[#FCF9F4] border border-[#B8863B] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+            <p className="text-xs text-[#181818]">
+              Estado de <strong>{avisoWhatsApp.cliente}</strong> actualizado a{" "}
+              <strong className="capitalize">{avisoWhatsApp.estado}</strong>.
+            </p>
+            <div className="flex items-center gap-2">
+              {avisoWhatsApp.url ? (
+                <a
+                  href={avisoWhatsApp.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-[#25D366] text-[#181818] text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Abrir WhatsApp ({avisoWhatsApp.estado})
+                </a>
+              ) : (
+                <span className="text-xs text-red-700 font-medium">
+                  Sin número válido de WhatsApp
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setAvisoWhatsApp(null)}
+                className="text-xs text-[#6E655A] hover:text-[#181818] px-2 py-1 cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        )}
+
         <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-2xl p-3.5">
             <p className="text-xs text-[#6E655A]">Reservas en lista</p>
-            <p className="text-2xl font-bold mt-0.5">{reservasFiltradas.length}</p>
+            <p className="text-2xl font-bold mt-0.5">
+              {reservasFiltradas.length}
+            </p>
           </div>
           <div className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-2xl p-3.5">
             <p className="text-xs text-[#6E655A]">Personas (activas)</p>
@@ -217,15 +300,18 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
           </div>
           <div className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-2xl p-3.5">
             <p className="text-xs text-[#6E655A]">Confirmadas</p>
-            <p className="text-2xl font-bold text-[#2E5A3E] mt-0.5">{totalConfirmadas}</p>
+            <p className="text-2xl font-bold text-[#2E5A3E] mt-0.5">
+              {totalConfirmadas}
+            </p>
           </div>
           <div className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-2xl p-3.5">
             <p className="text-xs text-[#6E655A]">Pendientes</p>
-            <p className="text-2xl font-bold text-[#B8863B] mt-0.5">{totalPendientes}</p>
+            <p className="text-2xl font-bold text-[#B8863B] mt-0.5">
+              {totalPendientes}
+            </p>
           </div>
         </section>
 
-        {/* Filtros */}
         <section className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 shadow-xs">
           <div>
             <label className="flex items-center gap-1.5 text-xs font-semibold text-[#5C5449] mb-1">
@@ -261,7 +347,6 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
           </div>
         )}
 
-        {/* Listado de reservas */}
         {cargando ? (
           <div className="bg-[#FCF9F4] border border-[#E6DCCB] rounded-3xl p-8 text-center text-sm text-[#6E655A]">
             Cargando reservas del día...
@@ -293,7 +378,8 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
                         {r.cliente_nombre}
                       </h2>
                       <span className="text-xs font-semibold text-[#5C5449]">
-                        • {r.personas} {Number(r.personas) === 1 ? "persona" : "personas"}
+                        • {r.personas}{" "}
+                        {Number(r.personas) === 1 ? "persona" : "personas"}
                       </span>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
@@ -330,7 +416,7 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
                     <button
                       type="button"
                       disabled={actualizandoId === r.id}
-                      onClick={() => cambiarEstado(r.id, "confirmada")}
+                      onClick={() => cambiarEstado(r, "confirmada", true)}
                       className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-[#2E5A3E] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-50 cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -340,7 +426,7 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
                     <button
                       type="button"
                       disabled={actualizandoId === r.id}
-                      onClick={() => cambiarEstado(r.id, "pendiente")}
+                      onClick={() => cambiarEstado(r, "pendiente", false)}
                       className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-[#FAF6F0] border border-[#D8CCB8] text-[#181818] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:border-[#B8863B] disabled:opacity-50 cursor-pointer"
                     >
                       <Clock className="w-3.5 h-3.5 text-[#B8863B]" />
@@ -350,7 +436,7 @@ export default function AdminPanel({ supabase, onVolverReservas }) {
                     <button
                       type="button"
                       disabled={actualizandoId === r.id}
-                      onClick={() => cambiarEstado(r.id, "cancelada")}
+                      onClick={() => cambiarEstado(r, "cancelada", true)}
                       className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
                     >
                       <XCircle className="w-3.5 h-3.5" />
