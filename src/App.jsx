@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
 } from "lucide-react";
+import AdminPanel from "./AdminPanel";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -83,6 +84,18 @@ function getProximosDias(cantidad = 15) {
 }
 
 export default function App() {
+  const [esVistaAdmin, setEsVistaAdmin] = useState(
+    () => window.location.hash === "#admin"
+  );
+
+  useEffect(() => {
+    const manejarHash = () => {
+      setEsVistaAdmin(window.location.hash === "#admin");
+    };
+    window.addEventListener("hashchange", manejarHash);
+    return () => window.removeEventListener("hashchange", manejarHash);
+  }, []);
+
   const dias = getProximosDias(15);
 
   const [personas, setPersonas] = useState("2");
@@ -91,7 +104,9 @@ export default function App() {
 
   const [usarOtraFecha, setUsarOtraFecha] = useState(false);
   const [fechaSeleccionada, setFechaSeleccionada] = useState(dias[0].iso);
-  const [fechaExactaInput, setFechaExactaInput] = useState(dias[dias.length - 1].iso);
+  const [fechaExactaInput, setFechaExactaInput] = useState(
+    dias[dias.length - 1].iso
+  );
 
   const [horaSeleccionada, setHoraSeleccionada] = useState("12:30 PM");
   const [nombre, setNombre] = useState("");
@@ -132,6 +147,18 @@ export default function App() {
     cargarOcupacion();
   }, [fechaEfectiva]);
 
+  if (esVistaAdmin) {
+    return (
+      <AdminPanel
+        supabase={supabase}
+        onVolverReservas={() => {
+          window.location.hash = "";
+          setEsVistaAdmin(false);
+        }}
+      />
+    );
+  }
+
   const diaEnLista = dias.find((d) => d.iso === fechaSeleccionada);
   const etiquetaFechaResumen = usarOtraFecha
     ? fechaExactaInput || "Otra fecha"
@@ -150,12 +177,16 @@ export default function App() {
       !cantidadPersonas ||
       cantidadPersonas < 1
     ) {
-      setErrorMsg("Completa nombre, WhatsApp, cantidad de personas, fecha, hora y opción de reserva.");
+      setErrorMsg(
+        "Completa nombre, WhatsApp, cantidad de personas, fecha, hora y opción de reserva."
+      );
       return;
     }
 
     if (agilizarComida && !detallePedidoTexto.trim()) {
-      setErrorMsg("Revisa el PDF del menú y escribe qué platos deseas pedir para agilizar tu comida.");
+      setErrorMsg(
+        "Revisa el PDF del menú y escribe qué platos deseas pedir para agilizar tu comida."
+      );
       return;
     }
 
@@ -207,7 +238,9 @@ export default function App() {
             alt="Logo Satori"
             className="w-24 h-24 rounded-full object-cover border-2 border-[#B8863B]/40 shadow-sm mb-2"
           />
-          <h1 className="text-2xl font-bold tracking-tight text-[#181818]">Satori</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[#181818]">
+            Satori
+          </h1>
           <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[#2E5A3E] bg-[#EAE2D3] px-3 py-1 rounded-full">
             <span className="w-2 h-2 rounded-full bg-[#2E5A3E]" />
             Abierto • Reservas disponibles
@@ -219,16 +252,29 @@ export default function App() {
             <CheckCircle2 className="w-14 h-14 text-[#B8863B] mx-auto" />
             <h2 className="text-xl font-bold">¡Solicitud registrada!</h2>
             <p className="text-sm text-[#4A453E]">
-              Hola <strong>{reservaCreada.cliente_nombre}</strong>, tu mesa en <strong>Satori</strong> quedó apartada. El día de tu reserva te enviaremos a WhatsApp el enlace para confirmar asistencia.
+              Hola <strong>{reservaCreada.cliente_nombre}</strong>, tu mesa en{" "}
+              <strong>Satori</strong> quedó apartada. El día de tu reserva te
+              enviaremos a WhatsApp el enlace para confirmar asistencia.
             </p>
             <div className="bg-[#F5EFE6] rounded-2xl p-4 text-sm space-y-1 text-left border border-[#E3D8C6]">
-              <p><strong>Personas:</strong> {reservaCreada.personas}</p>
-              <p><strong>Opción:</strong> {reservaCreada.tematica}</p>
-              <p><strong>Fecha y hora:</strong> {reservaCreada.fecha} • {reservaCreada.hora}</p>
-              <p><strong>Estado:</strong> {reservaCreada.estado}</p>
+              <p>
+                <strong>Personas:</strong> {reservaCreada.personas}
+              </p>
+              <p>
+                <strong>Opción:</strong> {reservaCreada.tematica}
+              </p>
+              <p>
+                <strong>Fecha y hora:</strong> {reservaCreada.fecha} •{" "}
+                {reservaCreada.hora}
+              </p>
+              <p>
+                <strong>Estado:</strong> {reservaCreada.estado}
+              </p>
               {agilizarComida && detallePedidoTexto.trim() && (
                 <div className="pt-2 mt-2 border-t border-[#E3D8C6]">
-                  <p><strong>Comida adelantada:</strong></p>
+                  <p>
+                    <strong>Comida adelantada:</strong>
+                  </p>
                   <p className="text-xs text-[#4A453E] whitespace-pre-line mt-0.5">
                     {detallePedidoTexto.trim()}
                   </p>
@@ -308,8 +354,12 @@ export default function App() {
                             : "bg-[#FAF6F0] border-[#E2D7C5] text-[#3A352F] hover:border-[#C59344]/60"
                         }`}
                       >
-                        <span className="text-xs font-bold leading-tight">{item.label}</span>
-                        <span className="text-[10px] text-[#6E655A] leading-tight">{item.desc}</span>
+                        <span className="text-xs font-bold leading-tight">
+                          {item.label}
+                        </span>
+                        <span className="text-[10px] text-[#6E655A] leading-tight">
+                          {item.desc}
+                        </span>
                       </button>
                     );
                   })}
@@ -357,7 +407,9 @@ export default function App() {
                       }`}
                     >
                       <span className="text-xs">{d.etiquetaSuperior}</span>
-                      <span className="text-sm font-bold leading-tight">{d.etiquetaInferior}</span>
+                      <span className="text-sm font-bold leading-tight">
+                        {d.etiquetaInferior}
+                      </span>
                     </button>
                   );
                 })}
@@ -414,7 +466,11 @@ export default function App() {
                         }`}
                       >
                         <span>{hora}</span>
-                        {ocupada && <span className="text-[10px] font-normal">No disponible</span>}
+                        {ocupada && (
+                          <span className="text-[10px] font-normal">
+                            No disponible
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -430,7 +486,8 @@ export default function App() {
                   ¿Deseas agilizar tu comida?
                 </h2>
                 <p className="text-xs text-[#6E655A]">
-                  Abre el PDF de la carta y cuéntanos qué deseas pedir antes de llegar.
+                  Abre el PDF de la carta y cuéntanos qué deseas pedir antes de
+                  llegar.
                 </p>
               </div>
 
@@ -467,7 +524,9 @@ export default function App() {
                         <FileText className="w-4 h-4 text-[#B8863B]" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#181818] truncate">Carta Satori (PDF)</p>
+                        <p className="text-xs font-bold text-[#181818] truncate">
+                          Carta Satori (PDF)
+                        </p>
                         <p className="text-[11px] text-[#6E655A] truncate">
                           Ábrela para revisar platos y precios
                         </p>
@@ -539,13 +598,28 @@ export default function App() {
               )}
             </section>
 
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = "admin";
+                  setEsVistaAdmin(true);
+                }}
+                className="text-[11px] text-[#7A7165] underline hover:text-[#181818] cursor-pointer"
+              >
+                Acceso administrador
+              </button>
+            </div>
+
             {/* Barra inferior fija de resumen + botón */}
             <div className="fixed bottom-0 left-0 right-0 bg-[#FAF6F0]/95 backdrop-blur border-t border-[#E2D7C5] px-3 py-3 flex justify-center">
               <div className="w-full max-w-md space-y-2">
                 <p className="text-xs text-center text-[#5C5449] truncate">
                   <strong>{cantidadPersonas || "--"} pers.</strong> •{" "}
                   <strong>{tematicaFinal || "Otro"}</strong> •{" "}
-                  <strong>{etiquetaFechaResumen}, {horaSeleccionada || "--:--"}</strong>
+                  <strong>
+                    {etiquetaFechaResumen}, {horaSeleccionada || "--:--"}
+                  </strong>
                   {agilizarComida ? " • Con preorden" : ""}
                 </p>
                 <button
