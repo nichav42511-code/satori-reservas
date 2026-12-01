@@ -12,7 +12,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 
-const CLAVE_ADMIN = import.meta.env.VITE_ADMIN_PIN || "satori2026";
+const CLAVE_ADMIN = import.meta.env.VITE_ADMIN_PIN || "adminsatorireservas2026";
 
 function getHoyISO() {
   const hoy = new Date();
